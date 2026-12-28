@@ -21,28 +21,52 @@ async function act(alarm, action) {
   if (!res.ok) $("error").textContent = `That did not work (${res.status}).`;
 }
 
-function button(label, alarm, action) {
-  const b = el("button", "btn", label);
+function button(label, alarm, action, className = "btn") {
+  const b = el("button", className, label);
   b.onclick = () => act(alarm, action);
   return b;
 }
 
+// "ALARM web shop: not responding" is shown as "web shop" + "not responding":
+// the colour already says how bad it is.
+function split(message) {
+  const text = message.replace(/^(ALARM|WARNING|OK) /, "");
+  const at = text.indexOf(": ");
+  return at > 0 ? [text.slice(0, at), text.slice(at + 2)] : ["", text];
+}
+
 function card(a, board) {
-  const box = el("div", "card");
+  const box = el("article", `card alarm ${a.status}${a.acked_by ? " taken" : ""}`);
   const top = el("div", "row");
-  top.append(
-    el("span", `badge ${a.status === "critical" ? "badge-danger" : "badge-warn"}`, a.status),
-    el("span", "meta", `${a.source} · ${a.ref} · ${age(a.opened_at, board.now)}`),
-  );
+  top.append(el("span", "severity", a.status), el("span", "meta", age(a.opened_at, board.now)));
+  const [subject, detail] = split(a.message);
+  box.append(top);
+  if (subject) box.append(el("h3", "", subject));
+  box.append(el("p", "message", detail), el("p", "meta", `${a.source} · ${a.ref}`));
+  const taken = [a.acked_by && `✓ ${a.acked_by}`, a.ticket].filter(Boolean).join(" · ");
+  if (taken) box.append(el("p", "who", taken));
   const buttons = el("div", "buttons");
-  if (!a.acked_by) buttons.append(button("Acknowledge", a, "ack"));
+  if (!a.acked_by) buttons.append(button("Acknowledge", a, "ack", "btn btn-primary grow"));
   if (board.tickets && !a.ticket_sent_at) buttons.append(button("Create ticket", a, "ticket"));
-  buttons.append(button("Close", a, "close"));
-  box.append(top, el("div", "message", a.message));
-  const taken = [a.acked_by && `Acknowledged by ${a.acked_by}`, a.ticket].filter(Boolean).join(" · ");
-  if (taken) box.append(el("p", "meta", taken));
+  buttons.append(button("Close", a, "close", "btn quiet"));
   box.append(buttons);
   return box;
+}
+
+function stat(label, value, className) {
+  const box = el("div", `stat ${value ? className : "none"}`);
+  box.append(el("strong", "", value), el("span", "", label));
+  return box;
+}
+
+function row(h) {
+  const li = el("li", h.status);
+  const [subject, detail] = split(h.message.replace(/^(acknowledged|closed) by [^:]+: |^ticket.*? created: /, ""));
+  const action = h.message.match(/^((acknowledged|closed) by [^:]+|ticket.*? created): /);
+  const time = new Date(h.time).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+  li.append(el("time", "", time), el("span", "", [subject, action ? action[1] : detail].filter(Boolean).join(" · ")));
+  li.title = `${new Date(h.time).toLocaleString("sv-SE")} ${h.source} ${h.ref}: ${h.message}`;
+  return li;
 }
 
 function show(signedIn) {
@@ -59,14 +83,19 @@ async function load() {
     const board = await res.json();
     show(true);
     $("error").textContent = "";
-    $("count").textContent = board.alarms.length;
+    const open = board.alarms;
+    const waiting = open.filter((x) => !x.acked_by);
+    $("summary").replaceChildren(
+      stat("critical", open.filter((x) => x.status === "critical").length, "critical"),
+      stat("warning", open.filter((x) => x.status === "warning").length, "warning"),
+      stat("unhandled", waiting.length, "waiting"),
+    );
+    // Unhandled first; the server already orders by severity and age.
+    const ordered = [...waiting, ...open.filter((x) => x.acked_by)];
     $("alarms").replaceChildren(
-      ...(board.alarms.length ? board.alarms.map((a) => card(a, board)) : [el("p", "meta", "Nothing is open.")]),
+      ...(open.length ? ordered.map((x) => card(x, board)) : [el("p", "card calm", "All quiet. Nothing is open.")]),
     );
-    $("history").replaceChildren(
-      ...board.history.map((h) =>
-        el("li", "", `${new Date(h.time).toLocaleString("sv-SE")}  ${h.source}  ${h.status}  ${h.message}`)),
-    );
+    $("history").replaceChildren(...board.history.slice(0, 30).map(row));
   } catch {
     $("error").textContent = "Could not reach the server.";
   }
