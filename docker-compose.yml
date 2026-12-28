@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: larm
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: larm
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U larm"]
+      interval: 5s
+      retries: 20
+
+  larm:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      DATABASE_URL: postgres://larm:${DB_PASSWORD}@db/larm
+      API_KEY: ${API_KEY:-}
+      MAILER_URL: ${MAILER_URL:-}
+      MAILER_KEY: ${MAILER_KEY:-}
+      MAIL_TO: ${MAIL_TO:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      TICKET_WEBHOOK_URL: ${TICKET_WEBHOOK_URL:-}
+      TICKET_WEBHOOK_TOKEN: ${TICKET_WEBHOOK_TOKEN:-}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+
+volumes:
+  data:

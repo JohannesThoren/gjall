@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>larm</title>
+<link rel="stylesheet" href="/lgjt.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <header><h1>larm</h1><button id="logout" class="btn" hidden>Sign out</button></header>
+  <p id="error" role="alert"></p>
+  <form id="login" class="card" hidden>
+    <label>Name <input class="input" name="username" autocomplete="username" required></label>
+    <label>Password <input class="input" name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-primary">Sign in</button>
+  </form>
+  <div id="board" hidden>
+    <h2>Open alarms <span id="count"></span></h2>
+    <div id="alarms"></div>
+    <h2>History</h2>
+    <ul id="history"></ul>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
