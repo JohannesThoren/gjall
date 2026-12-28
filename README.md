@@ -25,7 +25,8 @@ curl -X POST http://localhost:8090/api/v1/events \
 ```
 
 `status` is `critical`, `warning` or `ok` (cleared). Source and `ref` identify
-the alarm, so sending twice changes nothing.
+the alarm, so sending twice changes nothing. Any other fields in an event are
+shown when the alarm is folded out on the page.
 
 From shawk: set `ALERT_WEBHOOK_URL=http://<larm>:8090/api/v1/events` and
 `ALERT_WEBHOOK_TOKEN=<source key>`.

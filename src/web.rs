@@ -71,6 +71,8 @@ struct Incoming {
     reference: String,
     status: Status,
     message: String,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -97,7 +99,11 @@ async fn events(
     }
     // In order: a source may send "open" and "cleared" in one batch.
     for e in body.events {
-        db::receive(&app.pool, &source, &e.reference, e.status, &clean(&e.message, 1000))
+        let message = clean(&e.message, 1000);
+        // Too much to keep is dropped rather than cut in the middle.
+        let extra = serde_json::Value::Object(e.extra);
+        let details = if extra.to_string().len() <= 4000 { extra } else { serde_json::json!({}) };
+        db::receive(&app.pool, &source, &e.reference, e.status, &message, &details)
             .await
             .map_err(internal)?;
     }

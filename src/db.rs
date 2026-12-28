@@ -13,6 +13,7 @@ pub struct Alarm {
     pub reference: String,
     pub status: String,
     pub message: String,
+    pub details: serde_json::Value,
     pub opened_at: DateTime<Utc>,
     pub critical_since: Option<DateTime<Utc>>,
     pub acked_by: Option<String>,
@@ -60,6 +61,7 @@ pub async fn receive(
     reference: &str,
     status: Status,
     message: &str,
+    details: &serde_json::Value,
 ) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
     let current: Option<(i64, String)> = sqlx::query_as(
@@ -76,27 +78,28 @@ pub async fn receive(
         Change::Nothing => return Ok(()),
         Change::Open => {
             sqlx::query(
-                "INSERT INTO alarms (source, ref, status, message, critical_since, mail_due)
-                 VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'critical' THEN now() END, 'open')",
+                "INSERT INTO alarms (source, ref, status, message, critical_since, mail_due, details)
+                 VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'critical' THEN now() END, 'open', $5)",
             )
             .bind(source)
             .bind(reference)
             .bind(status.as_str())
             .bind(message)
+            .bind(details)
             .execute(&mut *tx)
             .await?;
             None
         }
         // Worse than what someone took on, so it has to be taken again.
         Change::Worse => Some(
-            "UPDATE alarms SET status = $2, message = $3, critical_since = now(),
+            "UPDATE alarms SET status = $2, message = $3, critical_since = now(), details = $4,
              acked_by = NULL, mail_due = 'worse' WHERE id = $1",
         ),
         Change::Better => Some(
-            "UPDATE alarms SET status = $2, message = $3, critical_since = NULL WHERE id = $1",
+            "UPDATE alarms SET status = $2, message = $3, critical_since = NULL, details = $4 WHERE id = $1",
         ),
         Change::Clear => Some(
-            "UPDATE alarms SET closed_at = now(), mail_due = 'cleared', message = $3
+            "UPDATE alarms SET closed_at = now(), mail_due = 'cleared', message = $3, details = $4
              WHERE id = $1 AND $2 = 'ok'",
         ),
     };
@@ -105,6 +108,7 @@ pub async fn receive(
             .bind(id)
             .bind(status.as_str())
             .bind(message)
+            .bind(details)
             .execute(&mut *tx)
             .await?;
     }

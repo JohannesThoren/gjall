@@ -7,6 +7,8 @@ CREATE TABLE alarms (
     ref TEXT NOT NULL,
     status TEXT NOT NULL,
     message TEXT NOT NULL,
+    -- Whatever else the source sent along.
+    details JSONB NOT NULL,
     opened_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     critical_since TIMESTAMPTZ,
     closed_at TIMESTAMPTZ,

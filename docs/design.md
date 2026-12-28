@@ -17,7 +17,7 @@ the work. No ticket system exists yet.
              "message": "tellus: disk / above 90%", "time": "2026-12-28T15:30:00Z"}]}
 ```
 
-- `status` is `critical`, `warning` or `ok` (cleared). Extra fields are ignored,
+- `status` is `critical`, `warning` or `ok` (cleared). Extra fields are kept and shown when an alarm is folded out,
   so this matches what shawk's webhook already sends, plus `ref`.
 - An alarm is identified by source and `ref`. Sending the same event twice
   changes nothing.

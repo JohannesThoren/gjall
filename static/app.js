@@ -35,21 +35,60 @@ function split(message) {
   return at > 0 ? [text.slice(0, at), text.slice(at + 2)] : ["", text];
 }
 
+// Alarms that are folded out, kept across reloads of the list.
+const opened = new Set();
+const HIDDEN = ["server_id", "reminder"];
+
+function when(time) {
+  return new Date(time).toLocaleString("sv-SE");
+}
+
+function details(a, board) {
+  const box = el("div", "detail");
+  const list = el("dl");
+  const extra = Object.entries(a.details).filter(([key, value]) => value !== null && !HIDDEN.includes(key));
+  const rows = [["ref", a.ref], ["source", a.source], ["opened", when(a.opened_at)], ...extra];
+  for (const [key, value] of rows) {
+    const shown = key === "time" ? when(value) : typeof value === "object" ? JSON.stringify(value) : String(value);
+    list.append(el("dt", "", key === "time" ? "reported" : key), el("dd", "", shown));
+  }
+  const events = el("ul");
+  board.history
+    .filter((h) => h.source === a.source && h.ref === a.ref && new Date(h.time) >= new Date(a.opened_at))
+    .forEach((h) => events.append(el("li", "", `${when(h.time)}  ${h.message}`)));
+  box.append(list, events);
+  return box;
+}
+
 function card(a, board) {
   const box = el("article", `card alarm ${a.status}${a.acked_by ? " taken" : ""}`);
-  const top = el("div", "row");
-  top.append(el("span", "severity", a.status), el("span", "meta", age(a.opened_at, board.now)));
   const [subject, detail] = split(a.message);
-  box.append(top);
-  if (subject) box.append(el("h3", "", subject));
-  box.append(el("p", "message", detail), el("p", "meta", `${a.source} · ${a.ref}`));
+  const info = el("button", "info");
+  info.type = "button";
+  const title = el("span", "title");
+  if (subject) title.append(el("strong", "", subject), " ");
+  title.append(detail);
+  const meta = el("span", "meta");
+  meta.append(el("span", "severity", a.status), ` · ${age(a.opened_at, board.now)} · ${a.source}`);
+  info.append(title, meta);
   const taken = [a.acked_by && `✓ ${a.acked_by}`, a.ticket].filter(Boolean).join(" · ");
-  if (taken) box.append(el("p", "who", taken));
+  if (taken) info.append(el("span", "who", taken));
   const buttons = el("div", "buttons");
-  if (!a.acked_by) buttons.append(button("Acknowledge", a, "ack", "btn btn-primary grow"));
-  if (board.tickets && !a.ticket_sent_at) buttons.append(button("Create ticket", a, "ticket"));
+  if (!a.acked_by) buttons.append(button("Ack", a, "ack", "btn btn-primary"));
+  if (board.tickets && !a.ticket_sent_at) buttons.append(button("Ticket", a, "ticket"));
   buttons.append(button("Close", a, "close", "btn quiet"));
-  box.append(buttons);
+  box.append(info, buttons);
+  const toggle = (show) => {
+    box.querySelector(".detail")?.remove();
+    if (show) box.append(details(a, board));
+    info.setAttribute("aria-expanded", show);
+  };
+  info.onclick = () => {
+    const show = !opened.has(a.id);
+    opened[show ? "add" : "delete"](a.id);
+    toggle(show);
+  };
+  toggle(opened.has(a.id));
   return box;
 }
 
