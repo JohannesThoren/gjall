@@ -10,3 +10,4 @@ form { display: grid; gap: 12px; }
 #history { list-style: none; padding: 0; font-size: 14px; }
 #history li { padding: 6px 0; border-top: 1px solid var(--lg-line); overflow-wrap: anywhere; }
 #error { color: var(--lg-danger); }
+[hidden] { display: none !important; }
