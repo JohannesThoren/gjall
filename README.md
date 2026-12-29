@@ -14,7 +14,8 @@ docker compose run --rm gjall addsource shawk   # prints the key once
 
 The web page is on http://localhost:8090. It only listens on the machine itself;
 put it behind a reverse proxy with HTTPS to reach it from elsewhere (the login
-cookie needs HTTPS or localhost).
+cookie needs HTTPS or localhost). On a network you trust, `COOKIE_SECURE=false`
+allows plain HTTP; passwords then cross that network unencrypted.
 
 ## Mail templates
 

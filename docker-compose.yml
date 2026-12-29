@@ -25,6 +25,7 @@ services:
     environment:
       DATABASE_URL: postgres://gjall:${DB_PASSWORD}@db/gjall
       API_KEY: ${API_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       MAILER_URL: ${MAILER_URL:-}
       MAILER_KEY: ${MAILER_KEY:-}
       MAIL_TO: ${MAIL_TO:-}

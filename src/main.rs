@@ -70,12 +70,17 @@ async fn main() -> anyhow::Result<()> {
     if api_key.is_none() {
         tracing::warn!("API_KEY is unset or shorter than 16 characters - the acknowledge API is off");
     }
+    let cookie_secure = web::cookie_secure(env("COOKIE_SECURE"));
+    if !cookie_secure {
+        tracing::warn!("COOKIE_SECURE=false - passwords and sessions cross the network unencrypted");
+    }
     tokio::spawn(notify::run(pool.clone(), config.clone()));
     let app = Arc::new(web::App {
         pool,
         sessions: Default::default(),
         limiter: Default::default(),
         api_key,
+        cookie_secure,
         config,
         http: notify::http(),
     });

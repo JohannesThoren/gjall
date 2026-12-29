@@ -21,6 +21,7 @@ pub struct App {
     pub sessions: session::SessionStore,
     pub limiter: LoginLimiter,
     pub api_key: Option<String>,
+    pub cookie_secure: bool,
     pub config: Arc<notify::Config>,
     pub http: reqwest::Client,
 }
@@ -208,6 +209,21 @@ struct Login {
     password: String,
 }
 
+/// Only an explicit `false` lets the login cookie travel over plain HTTP.
+pub fn cookie_secure(setting: Option<String>) -> bool {
+    !setting.is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+}
+
+fn session_cookie(token: String, secure: bool) -> Cookie<'static> {
+    Cookie::build((session::SESSION_COOKIE, token))
+        .path("/")
+        .http_only(true)
+        .secure(secure)
+        .same_site(SameSite::Strict)
+        .max_age(time::Duration::hours(12))
+        .build()
+}
+
 async fn login(
     State(app): State<Arc<App>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -228,13 +244,8 @@ async fn login(
         .unwrap_or(false);
     let stamp = stored.filter(|_| ok).ok_or(StatusCode::UNAUTHORIZED)?;
     app.limiter.succeeded(&name, peer.ip());
-    let cookie = Cookie::build((session::SESSION_COOKIE, app.sessions.create(&name, &stamp)))
-        .path("/")
-        .http_only(true)
-        .secure(true)
-        .same_site(SameSite::Strict)
-        .max_age(time::Duration::hours(12))
-        .build();
+    let token = app.sessions.create(&name, &stamp);
+    let cookie = session_cookie(token, app.cookie_secure);
     Ok((jar.add(cookie), StatusCode::NO_CONTENT))
 }
 
@@ -270,4 +281,18 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/board", get(board))
         .route("/api/alarms/:id/:action", post(act))
         .with_state(app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cookie_is_https_only_unless_switched_off() {
+        for (setting, secure) in [(None, true), (Some("true"), true), (Some("typo"), true), (Some("false"), false), (Some(" FALSE "), false)] {
+            let cookie = session_cookie("t".into(), cookie_secure(setting.map(String::from)));
+            assert_eq!(cookie.secure(), Some(secure), "{setting:?}");
+            assert_eq!(cookie.http_only(), Some(true));
+        }
+    }
 }
