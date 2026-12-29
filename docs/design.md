@@ -38,8 +38,8 @@ set, **Create ticket** appears, and critical alarms unacknowledged for 15
 minutes are sent automatically, once. The answer may return a ticket number,
 which is stored on the alarm.
 
-**Watching gjall itself.** Larm pings a job check in shawk. Shawk keeps its own
-mail, so a dead gjall is still reported.
+**Watching gjall itself.** Gjall pings `HEARTBEAT_URL` once a minute. shawk sends no
+mail, so point it, and shawk's own heartbeat, at a watcher outside the host.
 
 ## Changes in shawk
 
