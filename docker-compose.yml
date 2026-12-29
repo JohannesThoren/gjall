@@ -20,7 +20,8 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8090:8090"
+      # Set HOST_BIND to 172.17.0.1 so that other containers on this host reach it.
+      - "${HOST_BIND:-127.0.0.1}:8090:8090"
     environment:
       DATABASE_URL: postgres://larm:${DB_PASSWORD}@db/larm
       API_KEY: ${API_KEY:-}
