@@ -16,6 +16,14 @@ The web page is on http://localhost:8090. It only listens on the machine itself;
 put it behind a reverse proxy with HTTPS to reach it from elsewhere (the login
 cookie needs HTTPS or localhost).
 
+## Mail templates
+
+Alarms are mailed with the template `MAIL_TEMPLATE` in lgjt mailer (`lgjt` by
+default, empty for plain text). A template of your own can use `{{status}}`,
+`{{message}}`, `{{ref}}`, `{{source}}`, `{{rubrik}}` and `{{meddelande}}`. If the
+mailer refuses it (unknown name or another field), the alarm is sent as plain
+text instead. The subject is always `STATUS: message`.
+
 ## Sending alarms
 
 ```sh

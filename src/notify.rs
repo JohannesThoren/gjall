@@ -11,6 +11,16 @@ pub struct Mailer {
     pub key: String,
     pub to: Vec<String>,
     pub from: Option<String>,
+    /// A template in lgjt mailer; `None` sends plain text.
+    pub template: Option<String>,
+}
+
+/// What one mail says about an alarm.
+pub struct Mail<'a> {
+    pub word: &'a str,
+    pub message: &'a str,
+    pub reference: &'a str,
+    pub source: &'a str,
 }
 
 pub struct Config {
@@ -34,7 +44,7 @@ impl Config {
                     .filter(|a| !a.is_empty())
                     .collect();
                 anyhow::ensure!(!to.is_empty(), "MAIL_TO is required");
-                Some(Mailer { url, key, to, from: get("MAIL_FROM") })
+                Some(Mailer { url, key, to, from: get("MAIL_FROM"), template: get("MAIL_TEMPLATE") })
             }
         };
         Ok(Self {
@@ -55,9 +65,38 @@ pub fn http() -> reqwest::Client {
 }
 
 impl Mailer {
-    async fn send(&self, http: &reqwest::Client, subject: &str, text: &str) -> anyhow::Result<()> {
-        let subject: String = subject.chars().filter(|c| !c.is_control()).collect();
-        let mut body = serde_json::json!({ "to": self.to, "subject": subject, "text": text });
+    async fn send(&self, http: &reqwest::Client, mail: &Mail<'_>) -> anyhow::Result<()> {
+        let clean = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>();
+        let subject = clean(&format!("{}: {}", mail.word, mail.message));
+        if let Some(template) = &self.template {
+            // `rubrik` and `meddelande` are what the built-in `lgjt` template asks
+            // for; the rest are there for templates of your own.
+            let vars = serde_json::json!({
+                "rubrik": mail.word,
+                "meddelande": format!("{} ({} from {})", mail.message, mail.reference, mail.source),
+                "status": mail.word,
+                "message": mail.message,
+                "ref": mail.reference,
+                "source": mail.source,
+            });
+            let status = self.post(http, serde_json::json!(
+                { "subject": subject, "template": template, "vars": vars })).await?;
+            if status.is_success() {
+                return Ok(());
+            }
+            // A missing template, or a field we do not fill in, must not keep
+            // the alarm from arriving.
+            anyhow::ensure!(status == reqwest::StatusCode::BAD_REQUEST, "mailer answered {status}");
+            tracing::warn!(%template, "the mailer refused the template, sending plain text");
+        }
+        let text = format!("{}\n\n{} from {}\n", mail.message, mail.reference, mail.source);
+        let status = self.post(http, serde_json::json!({ "subject": subject, "text": text })).await?;
+        anyhow::ensure!(status.is_success(), "mailer answered {status}");
+        Ok(())
+    }
+
+    async fn post(&self, http: &reqwest::Client, mut body: serde_json::Value) -> anyhow::Result<reqwest::StatusCode> {
+        body["to"] = serde_json::json!(self.to);
         if let Some(from) = &self.from {
             body["from"] = from.clone().into();
         }
@@ -67,8 +106,7 @@ impl Mailer {
             .json(&body)
             .send()
             .await?;
-        anyhow::ensure!(res.status().is_success(), "mailer answered {}", res.status());
-        Ok(())
+        Ok(res.status())
     }
 }
 
@@ -108,9 +146,9 @@ async fn round(pool: &PgPool, http: &reqwest::Client, config: &Config) -> anyhow
                 None => None,
             };
             if let Some(word) = word {
-                let subject = format!("{}: {}", word.to_uppercase(), a.message);
-                let text = format!("{}\n\n{} from {}\n", a.message, a.reference, a.source);
-                match mailer.send(http, &subject, &text).await {
+                let word = word.to_uppercase();
+                let mail = Mail { word: &word, message: &a.message, reference: &a.reference, source: &a.source };
+                match mailer.send(http, &mail).await {
                     Ok(()) => db::mailed(pool, a.id, a.mail_due.as_deref()).await?,
                     Err(e) => tracing::error!(error = %e, "could not mail, will retry"),
                 }
@@ -155,5 +193,76 @@ pub async fn run(pool: PgPool, config: std::sync::Arc<Config>) {
             Ok(()) => {}
         }
         ticks += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{http::StatusCode, routing::post, Json, Router};
+    use std::sync::{Arc, Mutex};
+
+    /// A mailer that knows only the templates in `known`, like the real one:
+    /// anything else answers 400.
+    async fn fake(known: &'static [&'static str]) -> (String, Arc<Mutex<Vec<serde_json::Value>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let app = Router::new().route(
+            "/api/send",
+            post(move |Json(body): Json<serde_json::Value>| async move {
+                let ok = body["template"].as_str().map_or(true, |t| known.contains(&t));
+                log.lock().unwrap().push(body);
+                if ok { StatusCode::ACCEPTED } else { StatusCode::BAD_REQUEST }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (url, seen)
+    }
+
+    fn mailer(url: String, template: &str) -> Mailer {
+        let env = |k: &str| match k {
+            "MAILER_URL" => Some(url.clone()),
+            "MAILER_KEY" => Some("key".into()),
+            "MAIL_TO" => Some("a@example.com".into()),
+            "MAIL_TEMPLATE" => Some(template.to_string()),
+            _ => None,
+        };
+        Config::from_env(env).unwrap().mailer.unwrap()
+    }
+
+    const MAIL: Mail = Mail { word: "CRITICAL", message: "disk full", reference: "SH-1", source: "shawk" };
+
+    #[tokio::test]
+    async fn mails_through_the_template() {
+        let (url, seen) = fake(&["lgjt"]).await;
+        mailer(url, "lgjt").send(&http(), &MAIL).await.unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["template"], "lgjt");
+        assert_eq!(seen[0]["subject"], "CRITICAL: disk full");
+        assert_eq!(seen[0]["vars"], serde_json::json!({
+            "rubrik": "CRITICAL", "meddelande": "disk full (SH-1 from shawk)",
+            "status": "CRITICAL", "message": "disk full", "ref": "SH-1", "source": "shawk",
+        }));
+        assert!(seen[0].get("text").is_none(), "the mailer rejects text with a template");
+    }
+
+    #[tokio::test]
+    async fn a_broken_template_still_gets_the_alarm_out_as_text() {
+        let (url, seen) = fake(&[]).await;
+        mailer(url, "missing").send(&http(), &MAIL).await.unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[1]["text"], "disk full\n\nSH-1 from shawk\n");
+        assert!(seen[1].get("template").is_none());
+    }
+
+    #[tokio::test]
+    async fn no_template_means_plain_text() {
+        let (url, seen) = fake(&[]).await;
+        mailer(url, "").send(&http(), &MAIL).await.unwrap();
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 }
