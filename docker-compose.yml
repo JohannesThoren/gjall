@@ -21,7 +21,7 @@ services:
         condition: service_healthy
     ports:
       # Set HOST_BIND to 172.17.0.1 so that other containers on this host reach it.
-      - "${HOST_BIND:-127.0.0.1}:8090:8090"
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8090}:8090"
     environment:
       DATABASE_URL: postgres://gjall:${DB_PASSWORD}@db/gjall
       API_KEY: ${API_KEY:-}
