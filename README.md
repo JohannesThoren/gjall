@@ -1,4 +1,4 @@
-# larm
+# gjall
 
 One place where alarms from every system land, are acknowledged, and can later
 be turned into tickets.
@@ -8,8 +8,8 @@ be turned into tickets.
 ```sh
 cp .env.example .env            # set DB_PASSWORD
 docker compose up -d --build
-docker compose run --rm larm adduser <name>
-docker compose run --rm larm addsource shawk   # prints the key once
+docker compose run --rm gjall adduser <name>
+docker compose run --rm gjall addsource shawk   # prints the key once
 ```
 
 The web page is on http://localhost:8090. It only listens on the machine itself;
@@ -28,7 +28,7 @@ curl -X POST http://localhost:8090/api/v1/events \
 the alarm, so sending twice changes nothing. Any other fields in an event are
 shown when the alarm is folded out on the page.
 
-From shawk: set `ALERT_WEBHOOK_URL=http://<larm>:8090/api/v1/events` and
+From shawk: set `ALERT_WEBHOOK_URL=http://<gjall>:8090/api/v1/events` and
 `ALERT_WEBHOOK_TOKEN=<source key>`.
 
 ## Acknowledging from another system

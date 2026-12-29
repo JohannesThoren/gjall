@@ -91,7 +91,7 @@ fn read_password() -> anyhow::Result<String> {
     Ok(first)
 }
 
-pub const USAGE: &str = "usage: larm [adduser <name> | deluser <name> | users]";
+pub const USAGE: &str = "usage: gjall [adduser <name> | deluser <name> | users]";
 
 /// The account commands; they need only the database.
 pub async fn command(pool: &PgPool, args: &[String]) -> anyhow::Result<()> {

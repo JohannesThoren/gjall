@@ -3,17 +3,17 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_USER: larm
+      POSTGRES_USER: gjall
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-      POSTGRES_DB: larm
+      POSTGRES_DB: gjall
     volumes:
       - data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U larm"]
+      test: ["CMD-SHELL", "pg_isready -U gjall"]
       interval: 5s
       retries: 20
 
-  larm:
+  gjall:
     build: .
     restart: unless-stopped
     depends_on:
@@ -23,7 +23,7 @@ services:
       # Set HOST_BIND to 172.17.0.1 so that other containers on this host reach it.
       - "${HOST_BIND:-127.0.0.1}:8090:8090"
     environment:
-      DATABASE_URL: postgres://larm:${DB_PASSWORD}@db/larm
+      DATABASE_URL: postgres://gjall:${DB_PASSWORD}@db/gjall
       API_KEY: ${API_KEY:-}
       MAILER_URL: ${MAILER_URL:-}
       MAILER_KEY: ${MAILER_KEY:-}

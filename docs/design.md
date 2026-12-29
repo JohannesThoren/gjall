@@ -1,11 +1,11 @@
 # Alarm system: design (draft for approval)
 
-Working name: **larm**.
+Name: **gjall**, after Gjallarhorn.
 
 ## Why
 
 One place where alarms from every system land, are acknowledged, and can later
-be turned into tickets. Shawk detects, larm handles, the ticket system tracks
+be turned into tickets. Shawk detects, gjall handles, the ticket system tracks
 the work. No ticket system exists yet.
 
 ## First version
@@ -38,8 +38,8 @@ set, **Create ticket** appears, and critical alarms unacknowledged for 15
 minutes are sent automatically, once. The answer may return a ticket number,
 which is stored on the alarm.
 
-**Watching larm itself.** Larm pings a job check in shawk. Shawk keeps its own
-mail, so a dead larm is still reported.
+**Watching gjall itself.** Larm pings a job check in shawk. Shawk keeps its own
+mail, so a dead gjall is still reported.
 
 ## Changes in shawk
 

@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, Utc};
 use rand::RngCore;
 use std::{collections::HashMap, sync::RwLock};
 
-pub const SESSION_COOKIE: &str = "larm_session";
+pub const SESSION_COOKIE: &str = "gjall_session";
 const SESSION_TTL_HOURS: i64 = 12;
 
 #[derive(Clone)]
