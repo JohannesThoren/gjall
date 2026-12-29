@@ -70,12 +70,10 @@ impl Mailer {
     async fn send(&self, http: &reqwest::Client, mail: &Mail<'_>) -> anyhow::Result<()> {
         let clean = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>();
         let subject = clean(&format!("{}: {}", mail.word, mail.message));
-        if let Some(template) = &self.template {
-            // `rubrik` and `meddelande` are what the built-in `lgjt` template asks
-            // for; the rest are there for templates of your own.
+        if let Some(prefix) = &self.template {
+            // One template per kind of mail: alarm-critical, alarm-warning and so on.
+            let template = format!("{prefix}-{}", mail.word.to_lowercase());
             let vars = serde_json::json!({
-                "rubrik": mail.word,
-                "meddelande": format!("{} ({} from {})", mail.message, mail.reference, mail.source),
                 "status": mail.word,
                 "message": mail.message,
                 "ref": mail.reference,
@@ -249,14 +247,13 @@ mod tests {
 
     #[tokio::test]
     async fn mails_through_the_template() {
-        let (url, seen) = fake(&["lgjt"]).await;
-        mailer(url, "lgjt").send(&http(), &MAIL).await.unwrap();
+        let (url, seen) = fake(&["alarm-critical"]).await;
+        mailer(url, "alarm").send(&http(), &MAIL).await.unwrap();
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 1);
-        assert_eq!(seen[0]["template"], "lgjt");
+        assert_eq!(seen[0]["template"], "alarm-critical");
         assert_eq!(seen[0]["subject"], "CRITICAL: disk full");
         assert_eq!(seen[0]["vars"], serde_json::json!({
-            "rubrik": "CRITICAL", "meddelande": "disk full (SH-1 from shawk)",
             "status": "CRITICAL", "message": "disk full", "ref": "SH-1", "source": "shawk", "color": "#c4271b",
         }));
         assert!(seen[0].get("text").is_none(), "the mailer rejects text with a template");
