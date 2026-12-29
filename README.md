@@ -18,9 +18,9 @@ cookie needs HTTPS or localhost).
 
 ## Mail templates
 
-Alarms are mailed with the template `MAIL_TEMPLATE` in lgjt mailer (`lgjt` by
+Alarms are mailed with the template `MAIL_TEMPLATE` in lgjt mailer (`gjall` by
 default, empty for plain text). A template of your own can use `{{status}}`,
-`{{message}}`, `{{ref}}`, `{{source}}`, `{{rubrik}}` and `{{meddelande}}`. If the
+`{{message}}`, `{{ref}}`, `{{source}}`, `{{rubrik}}`, `{{meddelande}}` and `{{color}}` (the status colour). If the
 mailer refuses it (unknown name or another field), the alarm is sent as plain
 text instead. The subject is always `STATUS: message`.
 

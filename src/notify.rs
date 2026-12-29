@@ -21,6 +21,8 @@ pub struct Mail<'a> {
     pub message: &'a str,
     pub reference: &'a str,
     pub source: &'a str,
+    /// Status colour for HTML templates.
+    pub color: &'a str,
 }
 
 pub struct Config {
@@ -78,6 +80,7 @@ impl Mailer {
                 "message": mail.message,
                 "ref": mail.reference,
                 "source": mail.source,
+                "color": mail.color,
             });
             let status = self.post(http, serde_json::json!(
                 { "subject": subject, "template": template, "vars": vars })).await?;
@@ -147,7 +150,17 @@ async fn round(pool: &PgPool, http: &reqwest::Client, config: &Config) -> anyhow
             };
             if let Some(word) = word {
                 let word = word.to_uppercase();
-                let mail = Mail { word: &word, message: &a.message, reference: &a.reference, source: &a.source };
+                let mail = Mail {
+                    word: &word,
+                    message: &a.message,
+                    reference: &a.reference,
+                    source: &a.source,
+                    color: match (word.as_str(), a.status.as_str()) {
+                        ("CLEARED", _) => "#067647",
+                        (_, "critical") => "#c4271b",
+                        _ => "#a15c00",
+                    },
+                };
                 match mailer.send(http, &mail).await {
                     Ok(()) => db::mailed(pool, a.id, a.mail_due.as_deref()).await?,
                     Err(e) => tracing::error!(error = %e, "could not mail, will retry"),
@@ -232,7 +245,7 @@ mod tests {
         Config::from_env(env).unwrap().mailer.unwrap()
     }
 
-    const MAIL: Mail = Mail { word: "CRITICAL", message: "disk full", reference: "SH-1", source: "shawk" };
+    const MAIL: Mail = Mail { word: "CRITICAL", message: "disk full", reference: "SH-1", source: "shawk", color: "#c4271b" };
 
     #[tokio::test]
     async fn mails_through_the_template() {
@@ -244,7 +257,7 @@ mod tests {
         assert_eq!(seen[0]["subject"], "CRITICAL: disk full");
         assert_eq!(seen[0]["vars"], serde_json::json!({
             "rubrik": "CRITICAL", "meddelande": "disk full (SH-1 from shawk)",
-            "status": "CRITICAL", "message": "disk full", "ref": "SH-1", "source": "shawk",
+            "status": "CRITICAL", "message": "disk full", "ref": "SH-1", "source": "shawk", "color": "#c4271b",
         }));
         assert!(seen[0].get("text").is_none(), "the mailer rejects text with a template");
     }
